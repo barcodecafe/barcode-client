@@ -47,7 +47,7 @@ export async function getCurrentUser() {
  * BACKEND: POST /api/auth/register
  * NOTE: `role` is intentionally NOT sent — the server always assigns 'user'.
  */
-export async function register({ name, email, password, phone, pickArea, address }) {
+export async function register({ name, email, password, phone, pickArea, address, attribution }) {
   const { user, token } = await apiClient.post('/auth/register', {
     name,
     email,
@@ -55,6 +55,7 @@ export async function register({ name, email, password, phone, pickArea, address
     phone,
     pickArea,
     address,
+    attribution,
   });
   localStorage.setItem(TOKEN_KEY, token);
   return user;

@@ -24,6 +24,7 @@ import LeafletMap from "../components/LeafletMap";
 
 // 💡 Shared Global FoodCard Component
 import FoodCard from "../components/FoodCard";
+import SEOHead from "../components/SEOHead";
 
 // Import Swiper styles
 import "swiper/css";
@@ -371,6 +372,11 @@ export const BranchDetail = () => {
 
   return (
     <div className="w-full">
+      <SEOHead
+        title={branch?.name || "Branch Details"}
+        description={`${branch?.name || "Barcode Branch"} — ${branch?.location || "Visit us or order online"}. Hours: ${branch?.hours || "Open Daily"}.`}
+        image={branch?.image}
+      />
       {/* 1. IMMERSIVE HERO HEADER */}
       <section className="relative w-full h-[55vh] sm:h-[70vh] bg-black overflow-hidden">
         <HeroImageCarousel images={slides} alt={branch.name} />

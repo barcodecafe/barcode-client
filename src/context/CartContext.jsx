@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { getActivePrice, applyFoodDiscount } from '../services/foodsService';
+import { trackAddToCart } from '../utils/marketingTracker';
 
 const CartContext = createContext(null);
 
@@ -90,6 +91,10 @@ export const CartProvider = ({ children }) => {
       if (food.offerType === 'bogo_1g1') targetQty = 2;
       else if (food.offerType === 'bogo_1g2') targetQty = 3;
     }
+
+    const rawBasePriceForTracking = getActivePrice(food, activeBranchId, sizeName);
+    const unitPriceForTracking = applyFoodDiscount(rawBasePriceForTracking, food) + addonsTotal;
+    trackAddToCart(food, targetQty, unitPriceForTracking);
 
     setCart((prevCart) => {
       const foodId = food.id || food._id;

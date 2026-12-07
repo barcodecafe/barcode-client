@@ -102,6 +102,8 @@ export async function createOrder(orderData) {
     expectedPickupTime: orderData.expectedPickupTime || '',
     pickupBranchId: orderData.pickupBranchId || null,
     pickupBranchName: orderData.pickupBranchName || '',
+    attribution: orderData.attribution || undefined,
+    marketingEventId: orderData.marketingEventId || undefined,
   };
   
   const response = await apiClient.post('/orders', payload);

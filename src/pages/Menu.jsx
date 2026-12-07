@@ -20,18 +20,26 @@ import { useCart } from "../context/CartContext";
 import { useFavorites } from "../context/FavoritesContext";
 import { useFulfillment } from "../context/FulfillmentContext";
 import FoodCard from "../components/FoodCard";
+import SEOHead from "../components/SEOHead";
+import { trackSearch } from "../utils/marketingTracker";
 
 import "swiper/css";
 import "swiper/css/pagination";
 
 export const Menu = () => {
-  const { isPickup, selectedBranch, openFulfillmentModal } = useFulfillment();
+  const { isPickup, selectedBranch, selfPickupEnabled, openFulfillmentModal } = useFulfillment();
   const [foods, setFoods] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const activeCategory = searchParams.get("category") || "All";
   const searchQuery = searchParams.get("search") || "";
+
+  useEffect(() => {
+    if (searchQuery.trim()) {
+      trackSearch(searchQuery.trim());
+    }
+  }, [searchQuery]);
 
   const activeFilter = searchParams.get("filter");
   const popularOnly = activeFilter === "popular";
@@ -264,7 +272,13 @@ export const Menu = () => {
 
   return (
     <div className="site-container relative py-8">
+      <SEOHead
+        title={activeCategory !== "All" ? `${activeCategory} Menu` : "Menu"}
+        description="Browse our full menu of signature dishes, combos, and seasonal specials. Order online for fast delivery or self-pickup."
+      />
       {/* 🎯 Menu Fulfillment Status Header Bar */}
+      {/* 🎯 Order Fulfillment Mode Banner (Shown when Self-Pickup is enabled by Super Admin) */}
+      {selfPickupEnabled && (
       <div className="mb-6 p-4 rounded-2xl bg-neutral-100 dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-white shadow-sm shrink-0 bg-primary-500">
@@ -289,6 +303,7 @@ export const Menu = () => {
           {isPickup ? "Change Branch / Mode" : "Switch to Self-Pickup"}
         </button>
       </div>
+      )}
 
       {/* 💡 Standard Coupon Alert Banner (QR Code Scan Toast) */}
       {showPromoBanner && appliedPromo && (

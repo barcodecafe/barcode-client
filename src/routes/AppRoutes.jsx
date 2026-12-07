@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import { RootLayout } from '../layouts/RootLayout';
 
 // ⚡ Core Customer Pages (Lazy-loaded for optimum initial chunk size)
@@ -72,7 +72,32 @@ import { NormalizePath } from '../components/NormalizePath';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { OrderProvider } from '../context/OrderContext';
+import { useSettings } from '../context/SettingsContext';
+import {
+  captureAttributionFromUrl,
+  initMarketingPixels,
+  trackPageView,
+} from '../utils/marketingTracker';
 import { Toaster } from 'react-hot-toast';
+
+const MarketingRouteSync = () => {
+  const location = useLocation();
+  const { settings } = useSettings();
+
+  useEffect(() => {
+    initMarketingPixels(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    captureAttributionFromUrl();
+    const timer = setTimeout(() => {
+      trackPageView(`${location.pathname}${location.search}`, document.title);
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [location.pathname, location.search]);
+
+  return null;
+};
 
 const PageFallbackSpinner = () => (
   <div className="flex items-center justify-center min-h-[50vh] w-full">
@@ -91,6 +116,7 @@ export const AppRoutes = () => {
               <OrderProvider>
                 <ScrollToTop />
                 <NormalizePath />
+                <MarketingRouteSync />
                 <FulfillmentSelectorModal />
                 <Toaster 
                   position="top-center" 

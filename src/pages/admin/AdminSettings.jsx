@@ -20,14 +20,20 @@ import {
   Sparkles,
   Megaphone,
   Coins,
+  BarChart3,
+  Copy,
+  ShoppingBag,
+  Shield,
 } from "lucide-react";
 import { useSettings } from "../../context/SettingsContext";
+import { useAuth } from "../../context/AuthContext";
 import NoticeTicker from "../../components/NoticeTicker";
 import sslBanner from "../../assets/ssldynamic.jpg";
 
 export const AdminSettings = () => {
   const { settings, isSettingsLoaded, updateSettings, resetSettings } =
     useSettings();
+  const { isSuperAdmin } = useAuth();
 
   // Branding & Footer Form states
   const [footerDescription, setFooterDescription] = useState(
@@ -73,6 +79,31 @@ export const AdminSettings = () => {
     Boolean(settings.loyaltyRedemptionEnabled)
   );
 
+  // 🛍️ Order Fulfillment Mode state (Home Delivery is always default; Super Admin controls Self-Pickup)
+  const [selfPickupEnabled, setSelfPickupEnabled] = useState(
+    Boolean(settings.selfPickupEnabled)
+  );
+
+  // 📊 Digital Marketing & Pixel states
+  const [gtmId, setGtmId] = useState(settings.gtmId || "");
+  const [ga4MeasurementId, setGa4MeasurementId] = useState(
+    settings.ga4MeasurementId || ""
+  );
+  const [metaPixelId, setMetaPixelId] = useState(settings.metaPixelId || "");
+  const [tiktokPixelId, setTiktokPixelId] = useState(
+    settings.tiktokPixelId || ""
+  );
+  const [clarityProjectId, setClarityProjectId] = useState(
+    settings.clarityProjectId || ""
+  );
+  const [googleSiteVerification, setGoogleSiteVerification] = useState(
+    settings.googleSiteVerification || ""
+  );
+  const [facebookDomainVerification, setFacebookDomainVerification] = useState(
+    settings.facebookDomainVerification || ""
+  );
+  const [copiedFeedKey, setCopiedFeedKey] = useState("");
+
   // UI States
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
@@ -98,6 +129,14 @@ export const AdminSettings = () => {
     );
     setMaintenanceNoticeText(settings.maintenanceNoticeText || "");
     setLoyaltyRedemptionEnabled(Boolean(settings.loyaltyRedemptionEnabled));
+    setSelfPickupEnabled(Boolean(settings.selfPickupEnabled));
+    setGtmId(settings.gtmId || "");
+    setGa4MeasurementId(settings.ga4MeasurementId || "");
+    setMetaPixelId(settings.metaPixelId || "");
+    setTiktokPixelId(settings.tiktokPixelId || "");
+    setClarityProjectId(settings.clarityProjectId || "");
+    setGoogleSiteVerification(settings.googleSiteVerification || "");
+    setFacebookDomainVerification(settings.facebookDomainVerification || "");
   }, [isSettingsLoaded, settings]);
 
   const compressImageFile = (file, maxWidth = 1200, maxHeight = 800, quality = 0.85) => {
@@ -220,6 +259,14 @@ export const AdminSettings = () => {
         maintenanceNoticeEnabled: Boolean(maintenanceNoticeEnabled),
         maintenanceNoticeText: maintenanceNoticeText.trim(),
         loyaltyRedemptionEnabled: Boolean(loyaltyRedemptionEnabled),
+        ...(isSuperAdmin ? { selfPickupEnabled: Boolean(selfPickupEnabled) } : {}),
+        gtmId: gtmId.trim(),
+        ga4MeasurementId: ga4MeasurementId.trim(),
+        metaPixelId: metaPixelId.trim(),
+        tiktokPixelId: tiktokPixelId.trim(),
+        clarityProjectId: clarityProjectId.trim(),
+        googleSiteVerification: googleSiteVerification.trim(),
+        facebookDomainVerification: facebookDomainVerification.trim(),
       };
 
       await updateSettings(payload);
@@ -267,6 +314,14 @@ export const AdminSettings = () => {
       );
       setMaintenanceNoticeText(defaults.maintenanceNoticeText || "");
       setLoyaltyRedemptionEnabled(Boolean(defaults.loyaltyRedemptionEnabled));
+      setSelfPickupEnabled(Boolean(defaults.selfPickupEnabled));
+      setGtmId(defaults.gtmId || "");
+      setGa4MeasurementId(defaults.ga4MeasurementId || "");
+      setMetaPixelId(defaults.metaPixelId || "");
+      setTiktokPixelId(defaults.tiktokPixelId || "");
+      setClarityProjectId(defaults.clarityProjectId || "");
+      setGoogleSiteVerification(defaults.googleSiteVerification || "");
+      setFacebookDomainVerification(defaults.facebookDomainVerification || "");
 
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
@@ -482,6 +537,71 @@ export const AdminSettings = () => {
               </li>
               <li>
                 <strong className="text-neutral-700 dark:text-neutral-300">When Enabled:</strong> Customers can toggle point redemption at checkout to get ৳1 discount per point (up to their subtotal).
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        {/* 🛍️ Order Fulfillment Mode Control (Home Delivery Default / Self-Pickup Super Admin Toggle) */}
+        <div className="bg-white dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/60 rounded-3xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-100 dark:border-neutral-800/60">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="font-display font-extrabold text-sm text-neutral-800 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <ShoppingBag className="w-4 h-4 text-primary-500" />
+                  Order Fulfillment Mode (Self-Pickup Control)
+                </h2>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                    selfPickupEnabled
+                      ? "bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20"
+                      : "bg-neutral-500/10 text-neutral-500 dark:text-neutral-400 border border-neutral-500/20"
+                  }`}
+                >
+                  {selfPickupEnabled ? "🟢 Self-Pickup Active" : "🚚 Home Delivery Only (Default)"}
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary-500/10 text-primary-600 dark:text-primary-400 border border-primary-500/20">
+                  <Shield className="w-3 h-3" />
+                  Super Admin Only
+                </span>
+              </div>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+                Home Delivery is always active as the default mode. Enable Self-Pickup to show the fulfillment selector popup and pickup options to customers.
+              </p>
+            </div>
+
+            <label
+              className={`relative inline-flex items-center select-none self-start sm:self-auto shrink-0 ${
+                isSuperAdmin ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+              }`}
+              title={isSuperAdmin ? "Toggle Self-Pickup mode" : "Only Super Admin can change this setting"}
+            >
+              <input
+                type="checkbox"
+                checked={selfPickupEnabled}
+                disabled={!isSuperAdmin}
+                onChange={(e) => {
+                  if (isSuperAdmin) setSelfPickupEnabled(e.target.checked);
+                }}
+                className="sr-only peer"
+              />
+              <div className="w-11 h-6 bg-neutral-200 peer-focus:outline-hidden rounded-full peer dark:bg-neutral-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-neutral-600 peer-checked:bg-primary-500"></div>
+              <span className="ml-2.5 text-xs font-bold text-neutral-700 dark:text-neutral-300">
+                {selfPickupEnabled ? "Enabled" : "Disabled"}
+              </span>
+            </label>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-neutral-50 dark:bg-neutral-850/60 border border-neutral-200/50 dark:border-neutral-800/60 text-xs text-neutral-600 dark:text-neutral-300 space-y-1.5">
+            <p className="font-semibold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5">
+              💡 How it works:
+            </p>
+            <ul className="list-disc list-inside space-y-1 text-neutral-500 dark:text-neutral-400">
+              <li>
+                <strong className="text-neutral-700 dark:text-neutral-300">When Disabled (Default):</strong> No fulfillment popup modal appears, customers directly use <strong>Home Delivery</strong>, and all Self-Pickup switches/APIs are disabled.
+              </li>
+              <li>
+                <strong className="text-neutral-700 dark:text-neutral-300">When Enabled (Super Admin):</strong> Customers see the Home Delivery / Self-Pickup modal, Navbar switcher, and Checkout pickup branch selector in real time.
               </li>
             </ul>
           </div>
@@ -833,6 +953,155 @@ export const AdminSettings = () => {
                 placeholder="https://twitter.com/..."
                 className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-100 focus:outline-hidden focus:ring-1 focus:ring-primary-500 text-xs"
               />
+            </div>
+          </div>
+        </div>
+
+        {/* 5. Digital Marketing, Pixels & SEO Feeds */}
+        <div className="bg-white dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/60 rounded-3xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display font-extrabold text-sm text-neutral-800 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                <BarChart3 className="w-4 h-4 text-primary-500" />
+                Digital Marketing, Pixels & Verification
+              </h2>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                Paste public tracking IDs here so GTM, GA4, Meta Pixel, TikTok Pixel, and Clarity activate live without code changes.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-1.5">
+                Google Tag Manager ID
+              </label>
+              <input
+                type="text"
+                value={gtmId}
+                onChange={(e) => setGtmId(e.target.value)}
+                placeholder="GTM-XXXXXXX"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-100 focus:outline-hidden focus:ring-1 focus:ring-primary-500 text-xs font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-1.5">
+                GA4 Measurement ID
+              </label>
+              <input
+                type="text"
+                value={ga4MeasurementId}
+                onChange={(e) => setGa4MeasurementId(e.target.value)}
+                placeholder="G-XXXXXXXXXX"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-100 focus:outline-hidden focus:ring-1 focus:ring-primary-500 text-xs font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-1.5">
+                Meta (Facebook) Pixel ID
+              </label>
+              <input
+                type="text"
+                value={metaPixelId}
+                onChange={(e) => setMetaPixelId(e.target.value)}
+                placeholder="123456789012345"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-100 focus:outline-hidden focus:ring-1 focus:ring-primary-500 text-xs font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-1.5">
+                TikTok Pixel ID
+              </label>
+              <input
+                type="text"
+                value={tiktokPixelId}
+                onChange={(e) => setTiktokPixelId(e.target.value)}
+                placeholder="CXXXXXXXXXXXXXXXXX"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-100 focus:outline-hidden focus:ring-1 focus:ring-primary-500 text-xs font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-1.5">
+                Microsoft Clarity ID
+              </label>
+              <input
+                type="text"
+                value={clarityProjectId}
+                onChange={(e) => setClarityProjectId(e.target.value)}
+                placeholder="xxxxxxxxxx"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-100 focus:outline-hidden focus:ring-1 focus:ring-primary-500 text-xs font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-1.5">
+                Google Site Verification
+              </label>
+              <input
+                type="text"
+                value={googleSiteVerification}
+                onChange={(e) => setGoogleSiteVerification(e.target.value)}
+                placeholder="verification meta content token"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-100 focus:outline-hidden focus:ring-1 focus:ring-primary-500 text-xs font-mono"
+              />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="block text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-1.5">
+                Facebook Domain Verification
+              </label>
+              <input
+                type="text"
+                value={facebookDomainVerification}
+                onChange={(e) => setFacebookDomainVerification(e.target.value)}
+                placeholder="facebook-domain-verification meta content token"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-100 focus:outline-hidden focus:ring-1 focus:ring-primary-500 text-xs font-mono"
+              />
+            </div>
+          </div>
+
+          {/* Ready-to-use Agency Feed URLs */}
+          <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">
+              Agency Feed & SEO Endpoints
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {[
+                { key: "feedXml", label: "Meta / Google Catalog XML", path: "/marketing/feed.xml" },
+                { key: "feedJson", label: "Catalog JSON Feed", path: "/marketing/feed.json" },
+                { key: "sitemap", label: "Dynamic Sitemap XML", path: "/marketing/sitemap.xml" },
+                { key: "robots", label: "Robots.txt", path: "/marketing/robots.txt" },
+              ].map((item) => {
+                const apiBase = (import.meta.env?.VITE_API_BASE_URL || `${window.location.origin}/api`).replace(/\/+$/, "");
+                const fullUrl = `${apiBase}${item.path}`;
+                return (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-950 border border-neutral-200/70 dark:border-neutral-800 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-neutral-700 dark:text-neutral-200">{item.label}</div>
+                      <div className="text-[11px] text-neutral-500 truncate font-mono">{fullUrl}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(fullUrl);
+                        setCopiedFeedKey(item.key);
+                        setTimeout(() => setCopiedFeedKey(""), 1800);
+                      }}
+                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-[11px] font-bold text-neutral-700 dark:text-neutral-200 hover:border-primary-500 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                      {copiedFeedKey === item.key ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

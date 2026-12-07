@@ -5,6 +5,7 @@ import { UserPlus, Mail, Lock, User, Phone, Eye, EyeOff, Loader2, AlertCircle, C
 import Swal from 'sweetalert2';
 import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage } from '../services/authService';
+import { getAttribution, trackSignUp } from '../utils/marketingTracker';
 
 // Password rules
 const PASSWORD_RULES = [
@@ -129,9 +130,11 @@ export const SignUp = ({ defaultRole = 'user' }) => {
         phone: phone.trim(),
         password,
         role,
+        attribution: getAttribution(),
       };
 
       const newUser = await register(payload);
+      trackSignUp('signup_page');
 
       // 🎯 Success Alert Popup
       await Swal.fire({

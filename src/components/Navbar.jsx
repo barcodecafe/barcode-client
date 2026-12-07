@@ -49,7 +49,7 @@ export const Navbar = () => {
   const { theme, toggleTheme } = useTheme();
   const { cartItemCount, openCart } = useCart();
   const { settings } = useSettings();
-  const { isPickup, selectedBranch, openFulfillmentModal } = useFulfillment();
+  const { isPickup, selectedBranch, selfPickupEnabled, openFulfillmentModal } = useFulfillment();
   const brand = useBrand();
 
   const { isAuthenticated, isAdmin, user, logout } = useAuth();
@@ -223,8 +223,8 @@ export const Navbar = () => {
 
             {/* Right Controls */}
             <div className="hidden md:flex items-center gap-1 lg:gap-1.5 xl:gap-2 shrink-0">
-              {/* 🎯 Fulfillment Mode Pill Selector (Customer Pages Only) */}
-              {!isAdminOrRiderRoute && (
+              {/* 🎯 Fulfillment Mode Pill Selector (Customer Pages Only when Self-Pickup is enabled) */}
+              {!isAdminOrRiderRoute && selfPickupEnabled && (
                 <button
                   onClick={openFulfillmentModal}
                   className="flex items-center gap-1.5 px-2 xl:px-2.5 py-1 rounded-xl border border-neutral-200/80 dark:border-neutral-800 bg-neutral-100/70 dark:bg-neutral-900/70 hover:border-primary-500/50 text-neutral-800 dark:text-neutral-100 transition-all cursor-pointer text-xs font-bold shrink-0"

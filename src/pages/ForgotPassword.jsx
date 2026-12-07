@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { KeyRound, Phone, Lock, Eye, EyeOff, Loader2, AlertCircle, ShieldCheck } from 'lucide-react';
 import Swal from 'sweetalert2';
-import apiClient from '../services/apiClient';
+import { requestOtpService, resetPasswordOtpService } from '../services/authService';
 
 const BD_PHONE = /^(?:\+?880|0)1[3-9]\d{8}$/;
 
@@ -16,13 +16,18 @@ export const ForgotPassword = () => {
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [maskedEmail, setMaskedEmail] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
   
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   const phoneValid = BD_PHONE.test(phone.trim());
+  const isStrongPassword =
+    newPassword.length >= 8 &&
+    /[a-z]/.test(newPassword) &&
+    /[A-Z]/.test(newPassword) &&
+    /[0-9]/.test(newPassword);
 
   // Step 1: Request Email OTP
   const handleRequestOtp = async (e) => {
@@ -36,31 +41,25 @@ export const ForgotPassword = () => {
 
     setIsSubmitting(true);
     try {
-      const res = await apiClient.post('/auth/forgot-password/request-otp', { phone: phone.trim() });
-      const emailHint = res.data?.data?.maskedEmail || 'your registered email';
-      setMaskedEmail(emailHint);
+      const res = await requestOtpService(phone.trim());
+      const infoMsg =
+        res?.message ||
+        'If an account with this mobile number has a linked email address, a 6-digit OTP code has been sent.';
+      setStatusMessage(infoMsg);
       setStep(2);
 
       Swal.fire({
         icon: 'info',
-        title: 'OTP Sent!',
-        text: `A 6-digit OTP code has been sent to ${emailHint}.`,
+        title: 'Check Your Email',
+        text: `${infoMsg} If you did not link an email during sign up, please contact Customer Support.`,
         confirmButtonColor: '#f97316',
       });
     } catch (err) {
-      const msg = err?.response?.data?.message || 'Failed to send OTP. Please try again.';
+      const msg = err?.isTimeout
+        ? 'The request timed out. Please try again in a moment.'
+        : err?.message || err?.response?.data?.message || 'Failed to send OTP. Please try again.';
       setError(msg);
-
-      if (err?.response?.status === 400 && msg.toLowerCase().includes('no email')) {
-        Swal.fire({
-          icon: 'warning',
-          title: 'No Email Linked',
-          text: 'There is no email associated with this account. Please contact Customer Support to reset your password.',
-          confirmButtonColor: '#f97316',
-        });
-      } else {
-        Swal.fire({ icon: 'error', title: 'Request Failed', text: msg, confirmButtonColor: '#ef4444' });
-      }
+      Swal.fire({ icon: 'error', title: 'Request Failed', text: msg, confirmButtonColor: '#ef4444' });
     } finally {
       setIsSubmitting(false);
     }
@@ -71,13 +70,18 @@ export const ForgotPassword = () => {
     e.preventDefault();
     setError('');
 
-    if (otp.length !== 6) {
-      Swal.fire({ icon: 'warning', title: 'Invalid OTP', text: 'Please enter the 6-digit OTP code.', confirmButtonColor: '#f97316' });
+    if (!/^\d{6}$/.test(otp.trim())) {
+      Swal.fire({ icon: 'warning', title: 'Invalid OTP', text: 'Please enter the 6-digit numeric OTP code.', confirmButtonColor: '#f97316' });
       return;
     }
 
-    if (newPassword.length < 8) {
-      Swal.fire({ icon: 'warning', title: 'Weak Password', text: 'Password must be at least 8 characters long.', confirmButtonColor: '#f97316' });
+    if (!isStrongPassword) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Weak Password',
+        text: 'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number.',
+        confirmButtonColor: '#f97316',
+      });
       return;
     }
 
@@ -88,7 +92,7 @@ export const ForgotPassword = () => {
 
     setIsSubmitting(true);
     try {
-      await apiClient.post('/auth/forgot-password/reset', {
+      await resetPasswordOtpService({
         phone: phone.trim(),
         otp: otp.trim(),
         newPassword,
@@ -104,7 +108,7 @@ export const ForgotPassword = () => {
 
       navigate('/login');
     } catch (err) {
-      const msg = err?.response?.data?.message || 'Failed to reset password. Invalid or expired OTP.';
+      const msg = err?.message || err?.response?.data?.message || 'Failed to reset password. Invalid or expired OTP.';
       setError(msg);
       Swal.fire({ icon: 'error', title: 'Reset Failed', text: msg, confirmButtonColor: '#ef4444' });
     } finally {
@@ -126,7 +130,7 @@ export const ForgotPassword = () => {
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
             {step === 1
               ? 'Enter your registered mobile number. We will send a 6-digit OTP code to the email address linked with your account.'
-              : `Enter the 6-digit OTP code sent to ${maskedEmail}`}
+              : statusMessage || 'Enter the 6-digit OTP code sent to your linked email address.'}
           </p>
         </div>
 
@@ -243,7 +247,10 @@ export const ForgotPassword = () => {
 
               <button
                 type="button"
-                onClick={() => setStep(1)}
+                onClick={() => {
+                  setError('');
+                  setStep(1);
+                }}
                 className="w-full text-xs text-neutral-400 hover:underline pt-2 text-center block"
               >
                 ← Change Mobile Number

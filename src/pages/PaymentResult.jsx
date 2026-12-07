@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CheckCircle2, XCircle, Ban, Loader2, ArrowRight, RefreshCw } from 'lucide-react';
 import { getPaymentStatus, initPayment } from '../services/paymentsService';
+import { consumePendingOnlinePurchase, trackPurchase } from '../utils/marketingTracker';
+import SEOHead from '../components/SEOHead';
 
 // Where the gateway lands the customer after paying. The server has already
 // verified and settled the payment from SSLCommerz's callback — this page only
@@ -67,9 +69,19 @@ export const PaymentResult = ({ variant = 'success' }) => {
   // yet — say so honestly rather than claiming the money arrived.
   const pendingSettlement = variant === 'success' && status && !paid;
 
+  useEffect(() => {
+    if (variant === 'success' && paid && orderId) {
+      const pending = consumePendingOnlinePurchase(orderId);
+      if (pending) {
+        trackPurchase(pending);
+      }
+    }
+  }, [variant, paid, orderId]);
+
   return (
     /* 🎯 Global site-container class applied */
     <div className="site-container min-h-[calc(100vh-5rem)] flex items-center justify-center py-12">
+      <SEOHead title={v.title} noIndex />
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}

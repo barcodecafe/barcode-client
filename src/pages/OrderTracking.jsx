@@ -37,6 +37,7 @@ import { socket } from "../services/socket";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useVisiblePolling } from "../hooks/useVisiblePolling";
+import { consumePendingOnlinePurchase, trackPurchase } from "../utils/marketingTracker";
 
 export const OrderTracking = () => {
   const { id } = useParams();
@@ -111,8 +112,20 @@ export const OrderTracking = () => {
     if (paid && !cartClearedRef.current) {
       cartClearedRef.current = true;
       clearCart();
+      const orderId = order?._id || order?.id || id;
+      const pending = consumePendingOnlinePurchase(orderId);
+      trackPurchase(
+        pending || {
+          orderId,
+          total: order?.total || 0,
+          shipping: order?.deliveryCharge || 0,
+          couponCode: order?.couponCode || "",
+          items: order?.items || [],
+          eventId: order?.marketingEventId,
+        }
+      );
     }
-  }, [paymentParam, order?.paymentStatus, clearCart]);
+  }, [paymentParam, order, id, clearCart]);
 
   // Real-time socket updates for order status changes (e.g. Rider / Admin sets Delivered)
   useEffect(() => {

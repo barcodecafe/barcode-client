@@ -572,6 +572,7 @@ export const Profile = () => {
     phone: "",
     pickArea: "",
     address: "",
+    currentPassword: "",
   });
   const [settingsNotice, setSettingsNotice] = useState(null);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -616,6 +617,7 @@ export const Profile = () => {
         phone: user.phone || "",
         pickArea: user.pickArea || "",
         address: user.address || "",
+        currentPassword: "",
       });
       setFeedbackForm((prev) => ({
         ...prev,
@@ -1034,8 +1036,19 @@ export const Profile = () => {
     setSearchParams(key === "overview" ? {} : { tab: key });
   };
 
+  const emailChanged =
+    Boolean(user) &&
+    form.email.trim().toLowerCase() !== String(user.email || "").trim().toLowerCase();
+
   const handleSettingsSubmit = async (e) => {
     e.preventDefault();
+    if (emailChanged && !form.currentPassword) {
+      setSettingsNotice({
+        ok: false,
+        text: "Please enter your current password to change your email address.",
+      });
+      return;
+    }
     setSavingProfile(true);
     setSettingsNotice(null);
     try {
@@ -1044,7 +1057,9 @@ export const Profile = () => {
         email: form.email.trim(),
         pickArea: form.pickArea.trim(),
         address: form.address.trim(),
+        ...(emailChanged ? { currentPassword: form.currentPassword } : {}),
       });
+      setForm((f) => ({ ...f, currentPassword: "" }));
       setSettingsNotice({ ok: true, text: "Profile updated successfully." });
     } catch (err) {
       setSettingsNotice({
@@ -1063,6 +1078,7 @@ export const Profile = () => {
       phone: user.phone || "",
       pickArea: user.pickArea || "",
       address: user.address || "",
+      currentPassword: "",
     });
     setSettingsNotice(null);
   };
@@ -1607,10 +1623,30 @@ export const Profile = () => {
                   />
                 </div>
                 <p className="text-[11px] text-neutral-400 mt-1.5">
-                  Used for order receipts and digital invoices.
+                  Used for order receipts, digital invoices, and password recovery.
                 </p>
               </div>
             </div>
+
+            {emailChanged && (
+              <div>
+                <label htmlFor="pf-current-password" className={labelClass}>
+                  Current Password (required to update email)
+                </label>
+                <input
+                  id="pf-current-password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={form.currentPassword}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, currentPassword: e.target.value }))
+                  }
+                  placeholder="Enter your current password"
+                  className={inputClass}
+                />
+              </div>
+            )}
 
             <div>
               <label htmlFor="pf-phone" className={labelClass}>

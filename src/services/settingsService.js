@@ -40,6 +40,18 @@ export const DEFAULT_SETTINGS = {
 
   // 🎁 Loyalty Rewards Settings Defaults
   loyaltyRedemptionEnabled: false,
+
+  // 🛍️ Order Fulfillment Mode Defaults (Home Delivery is default; Self-Pickup off by default)
+  selfPickupEnabled: false,
+
+  // 📊 Digital Marketing & Analytics Defaults
+  gtmId: '',
+  ga4MeasurementId: '',
+  metaPixelId: '',
+  tiktokPixelId: '',
+  clarityProjectId: '',
+  googleSiteVerification: '',
+  facebookDomainVerification: '',
 };
 
 /** GET /api/settings — falls back to defaults if the API is unreachable. */

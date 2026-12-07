@@ -51,6 +51,8 @@ import usePreviewCount from "../hooks/usePreviewCount";
 // 💡 Shared Global FoodCard & StarRatingInput Components
 import FoodCard from "../components/FoodCard";
 import StarRatingInput from "../components/StarRatingInput";
+import SEOHead from "../components/SEOHead";
+import { trackViewItem } from "../utils/marketingTracker";
 
 // Import Swiper styles
 import "swiper/css";
@@ -395,6 +397,46 @@ export const DishDetail = () => {
     }));
   }, [food?.addons]);
 
+  const trackedDishIdRef = useRef(null);
+  const seoPrice = useMemo(() => {
+    if (!food) return 0;
+    const raw = Number(
+      getActivePrice(food, branchId, selectedVariation ? selectedVariation.name : null),
+    ) || 0;
+    return Number(
+      typeof applyFoodDiscount === "function" ? applyFoodDiscount(raw, food) : raw,
+    ) || 0;
+  }, [food, branchId, selectedVariation]);
+
+  useEffect(() => {
+    const fId = food?.id || food?._id;
+    if (fId && trackedDishIdRef.current !== String(fId)) {
+      trackedDishIdRef.current = String(fId);
+      trackViewItem(food, seoPrice);
+    }
+  }, [food, seoPrice]);
+
+  const dishJsonLd = useMemo(() => {
+    if (!food) return null;
+    const img = selectedVariation?.image || food.image || undefined;
+    return {
+      "@context": "https://schema.org",
+      "@type": "MenuItem",
+      name: food.name,
+      description: food.description || `${food.name} — Order online at Barcode Restaurant Group`,
+      image: img,
+      offers: {
+        "@type": "Offer",
+        priceCurrency: "BDT",
+        price: seoPrice,
+        availability:
+          food.isAvailable === false
+            ? "https://schema.org/OutOfStock"
+            : "https://schema.org/InStock",
+      },
+    };
+  }, [food, selectedVariation, seoPrice]);
+
   if (loading) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center">
@@ -487,6 +529,13 @@ export const DishDetail = () => {
   return (
     /* 🎯 Global site-container class applied */
     <div className="site-container py-8">
+      <SEOHead
+        title={food.name}
+        description={food.description || `Order ${food.name} online from Barcode Restaurant Group.`}
+        image={displayImage}
+        type="product"
+        jsonLd={dishJsonLd}
+      />
       {/* Back Button */}
       <button
         onClick={() => navigate(-1)}

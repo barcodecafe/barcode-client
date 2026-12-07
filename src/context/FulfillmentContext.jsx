@@ -1,9 +1,13 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
+import { useSettings } from './SettingsContext';
 
 const FulfillmentContext = createContext();
 
 export const FulfillmentProvider = ({ children }) => {
+  const { settings } = useSettings();
+  const selfPickupEnabled = Boolean(settings?.selfPickupEnabled);
+
   const [fulfillmentMode, setFulfillmentModeState] = useState(() => {
     try {
       const saved = localStorage.getItem('barcode_fulfillment_mode');
@@ -32,29 +36,29 @@ export const FulfillmentProvider = ({ children }) => {
     }
   };
 
-  const [isFulfillmentModalOpen, setIsFulfillmentModalOpen] = useState(() => {
+  const [hasChosenSession, setHasChosenSession] = useState(() => {
     try {
       // Clean up legacy localStorage item if present
       localStorage.removeItem('barcode_fulfillment_chosen');
-      if (checkIsAdminOrRider()) return false;
-      const hasChosen = sessionStorage.getItem('barcode_fulfillment_chosen');
-      return !hasChosen; // 🎯 Auto-open pop-up modal on every browser session / re-open!
+      return sessionStorage.getItem('barcode_fulfillment_chosen') === 'true';
     } catch {
       return false;
     }
   });
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('barcode_fulfillment_mode', fulfillmentMode);
-    } catch (err) {
-      console.error('Failed to save fulfillment mode:', err);
-    }
-  }, [fulfillmentMode]);
+  const [isExplicitlyOpen, setIsExplicitlyOpen] = useState(false);
 
   useEffect(() => {
     try {
-      if (selectedBranch) {
+      localStorage.setItem('barcode_fulfillment_mode', selfPickupEnabled ? fulfillmentMode : 'delivery');
+    } catch (err) {
+      console.error('Failed to save fulfillment mode:', err);
+    }
+  }, [fulfillmentMode, selfPickupEnabled]);
+
+  useEffect(() => {
+    try {
+      if (selfPickupEnabled && selectedBranch) {
         localStorage.setItem('barcode_selected_branch', JSON.stringify(selectedBranch));
       } else {
         localStorage.removeItem('barcode_selected_branch');
@@ -62,9 +66,10 @@ export const FulfillmentProvider = ({ children }) => {
     } catch (err) {
       console.error('Failed to save selected branch:', err);
     }
-  }, [selectedBranch]);
+  }, [selectedBranch, selfPickupEnabled]);
 
   const markFulfillmentChosen = () => {
+    setHasChosenSession(true);
     try {
       sessionStorage.setItem('barcode_fulfillment_chosen', 'true');
     } catch (err) {
@@ -74,26 +79,27 @@ export const FulfillmentProvider = ({ children }) => {
 
   const setFulfillmentMode = (mode) => {
     if (mode !== 'delivery' && mode !== 'pickup') return;
+    if (mode === 'pickup' && !selfPickupEnabled) return;
     setFulfillmentModeState(mode);
     if (mode === 'delivery') {
       setSelectedBranchState(null);
     }
     markFulfillmentChosen();
     if (mode === 'pickup' && !selectedBranch && !checkIsAdminOrRider()) {
-      setIsFulfillmentModalOpen(true);
+      setIsExplicitlyOpen(true);
     }
   };
 
   const setSelectedBranch = (branch) => {
-    setSelectedBranchState(branch);
+    setSelectedBranchState(selfPickupEnabled ? branch : null);
   };
 
   const selectPickupBranch = (branch) => {
-    if (!branch) return;
+    if (!branch || !selfPickupEnabled) return;
     setSelectedBranchState(branch);
     setFulfillmentModeState('pickup');
     markFulfillmentChosen();
-    setIsFulfillmentModalOpen(false);
+    setIsExplicitlyOpen(false);
     toast.success(`Selected ${branch.name || 'Branch Outlet'} for Self-Pickup!`, {
       icon: '🛍️',
       position: 'top-center',
@@ -104,7 +110,7 @@ export const FulfillmentProvider = ({ children }) => {
     setFulfillmentModeState('delivery');
     setSelectedBranchState(null);
     markFulfillmentChosen();
-    setIsFulfillmentModalOpen(false);
+    setIsExplicitlyOpen(false);
     toast.success('Switched to Home Delivery mode!', {
       icon: '🚚',
       position: 'top-center',
@@ -112,24 +118,24 @@ export const FulfillmentProvider = ({ children }) => {
   };
 
   const openFulfillmentModal = () => {
-    if (checkIsAdminOrRider()) return;
-    setIsFulfillmentModalOpen(true);
+    if (!selfPickupEnabled || checkIsAdminOrRider()) return;
+    setIsExplicitlyOpen(true);
   };
 
   const closeFulfillmentModal = () => {
     markFulfillmentChosen();
-    setIsFulfillmentModalOpen(false);
+    setIsExplicitlyOpen(false);
   };
 
   const ensureFulfillmentSelected = () => {
-    if (checkIsAdminOrRider()) return true;
+    if (!selfPickupEnabled || checkIsAdminOrRider()) return true;
     try {
       const hasChosen = sessionStorage.getItem('barcode_fulfillment_chosen');
       const savedMode = localStorage.getItem('barcode_fulfillment_mode');
       const savedBranch = localStorage.getItem('barcode_selected_branch');
 
       if (!hasChosen || (savedMode === 'pickup' && !savedBranch)) {
-        setIsFulfillmentModalOpen(true);
+        setIsExplicitlyOpen(true);
         toast('Please confirm Home Delivery or Pickup Branch first!', {
           icon: '📍',
           position: 'top-center',
@@ -142,11 +148,17 @@ export const FulfillmentProvider = ({ children }) => {
     }
   };
 
+  const effectiveMode = selfPickupEnabled ? fulfillmentMode : 'delivery';
+  const effectiveBranch = selfPickupEnabled ? selectedBranch : null;
+  const isFulfillmentModalOpen =
+    selfPickupEnabled && !checkIsAdminOrRider() && (isExplicitlyOpen || !hasChosenSession);
+
   return (
     <FulfillmentContext.Provider
       value={{
-        fulfillmentMode,
-        selectedBranch,
+        fulfillmentMode: effectiveMode,
+        selectedBranch: effectiveBranch,
+        selfPickupEnabled,
         isFulfillmentModalOpen,
         setFulfillmentMode,
         setSelectedBranch,
@@ -155,7 +167,7 @@ export const FulfillmentProvider = ({ children }) => {
         openFulfillmentModal,
         closeFulfillmentModal,
         ensureFulfillmentSelected,
-        isPickup: fulfillmentMode === 'pickup',
+        isPickup: effectiveMode === 'pickup',
       }}
     >
       {children}

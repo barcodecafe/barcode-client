@@ -142,7 +142,7 @@ export const AdminRegions = () => {
           <p className="text-xs mt-1">Add your first region (e.g. Dhaka, Chattogram).</p>
         </div>
       ) : (
-        /* 🎯 Ultra-wide Grid for Regions: 2xl, 3xl, 4xl-এ ৪টি ও ৫টি রিজিয়ন কার্ড রেসপন্সিভ দেখাবে */
+        /* 🎯 Ultra-wide Grid for Regions: Displays 4 or 5 region cards in a responsive layout for 2xl, 3xl, and 4xl breakpoints */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 3xl:grid-cols-5 gap-4 sm:gap-6">
           {regions.map((region) => (
             <motion.div
@@ -261,11 +261,11 @@ export const AdminRegions = () => {
                     <button type="button" onClick={addZone} className="text-xs px-2.5 py-1 bg-primary-500 text-white font-bold rounded-lg active:scale-95 transition-all cursor-pointer">+ Add Area</button>
                   </div>
                   <p className="text-[11px] text-neutral-400 dark:text-neutral-500 leading-relaxed">
-                    এই region-এ কোন অঞ্চলে কত টাকা ডেলিভারি — customer checkout-এ নিজের অঞ্চল বাছবে। অঞ্চল না থাকলে region-টি delivery-র জন্য দেখাবে না।
+                    This region will have a default delivery charge for any area not explicitly defined.
                   </p>
 
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 shrink-0">Default charge (অন্য অঞ্চল)</span>
+                    <span className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 shrink-0">Default charge (Other areas)</span>
                     <div className="relative w-28">
                       <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-neutral-400 pointer-events-none">৳</span>
                       <input
@@ -277,7 +277,7 @@ export const AdminRegions = () => {
                   </div>
                   <div className="max-h-[150px] overflow-y-auto pr-1 space-y-2">
                   {form.deliveryZones.length === 0 && (
-                    <p className="text-xs text-neutral-400 italic">কোনো area নেই — এই region delivery-র জন্য active হবে না।</p>
+                    <p className="text-xs text-neutral-400 italic">No area — this region will not be active for delivery.</p>
                   )}
                   {form.deliveryZones.map((z, index) => (
                     <div key={index} className="flex gap-2 items-center">

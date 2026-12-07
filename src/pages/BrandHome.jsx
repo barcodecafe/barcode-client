@@ -9,6 +9,7 @@ import { Pagination } from "swiper/modules";
 
 import { useBrand } from "../context/BrandContext";
 import { getBrandBranches } from "../services/brandsService";
+import SEOHead from "../components/SEOHead";
 
 // Swiper styles
 import "swiper/css";
@@ -52,6 +53,11 @@ export const BrandHome = () => {
 
   return (
     <div>
+      <SEOHead
+        title={brand.name}
+        description={brand.description || brand.tagline || `Explore ${brand.name} menus and branches at Barcode Restaurant Group.`}
+        image={brand.cover || brand.logoLight}
+      />
       {/* Hero Banner Image */}
       <section className="relative">
         <div className="h-56 sm:h-80 bg-neutral-200 dark:bg-neutral-950 overflow-hidden">

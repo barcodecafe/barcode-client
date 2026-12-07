@@ -30,6 +30,7 @@ import { socket } from "../services/socket";
 
 // 💡 Global FoodCard Import
 import FoodCard from "../components/FoodCard";
+import SEOHead from "../components/SEOHead";
 import usePreviewCount from "../hooks/usePreviewCount";
 import { useVisiblePolling } from "../hooks/useVisiblePolling";
 
@@ -42,13 +43,13 @@ import "swiper/css/effect-fade";
 export const Home = () => {
   const navigate = useNavigate();
   const previewCount = usePreviewCount();
-  const { isPickup, selectedBranch, openFulfillmentModal, ensureFulfillmentSelected } = useFulfillment();
+  const { isPickup, selectedBranch, selfPickupEnabled, openFulfillmentModal, ensureFulfillmentSelected } = useFulfillment();
   const [brands, setBrands] = useState([]);
   const [allBranches, setAllBranches] = useState([]);
   const [showAllBranches, setShowAllBranches] = useState(false);
   const [heroSlides, setHeroSlides] = useState([]);
   const [allFoods, setAllFoods] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [renderTimestamp] = useState(() => Date.now());
 
   const [showAllPopular, setShowAllPopular] = useState(false);
   const [showAllFeatured, setShowAllFeatured] = useState(false);
@@ -58,7 +59,6 @@ export const Home = () => {
 
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
 
     const loadAllData = () => {
       Promise.all([
@@ -79,7 +79,6 @@ export const Home = () => {
 
         setHeroSlides(Array.isArray(slidesData) ? slidesData : []);
         setAllFoods(Array.isArray(foodsData) ? foodsData : []);
-        setIsLoading(false);
       });
     };
 
@@ -303,7 +302,7 @@ export const Home = () => {
 
   const activeHeroSlides = useMemo(() => {
     if (!heroSlides || heroSlides.length === 0) return [];
-    const now = new Date();
+    const now = new Date(renderTimestamp);
     return heroSlides.filter((slide) => {
       // 1. Ambient slides (Atmosphere) are permanent
       if (slide.type === 'ambient') return true;
@@ -321,10 +320,22 @@ export const Home = () => {
 
       return true;
     });
-  }, [heroSlides, foodsById]);
+  }, [heroSlides, foodsById, renderTimestamp]);
 
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 font-sans text-neutral-800 dark:text-neutral-100 transition-colors duration-300">
+      <SEOHead
+        title="Home"
+        description="Experience modern culinary craft at Barcode Restaurant Group. Explore our brands, browse menus, and order online for delivery or pickup."
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@type": "Restaurant",
+          name: "Barcode Restaurant Group",
+          url: typeof window !== "undefined" ? window.location.origin : "",
+          servesCuisine: "Multi-Cuisine",
+          priceRange: "$$",
+        }}
+      />
       {/* 1. HERO CAROUSEL SECTION */}
       {/* 🎯 Sticky Mobile App Navigation Bar ও Desktop Header-এর উচ্চতার সমান স্পেসিং */}
       <section className="relative w-full h-[62vh] sm:h-[70vh] md:h-[80vh] min-h-[440px] max-h-[750px] overflow-hidden bg-neutral-900 shadow-2xl">
@@ -459,6 +470,8 @@ export const Home = () => {
       </section>
 
       {/* 🎯 Upfront Fulfillment Selector Bar */}
+      {/* 1.5 FULFILLMENT MODE STATUS BANNER (Shown when Self-Pickup is enabled by Super Admin) */}
+      {selfPickupEnabled && (
       <section className="bg-gradient-to-r from-primary-600 via-primary-500 to-primary-700 text-white py-3.5 px-4 shadow-xl relative z-20 border-y border-primary-400/30">
         <div className="site-container flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 text-white text-center sm:text-left">
@@ -491,6 +504,7 @@ export const Home = () => {
           </button>
         </div>
       </section>
+      )}
 
       {/* 2. OUR BRANCHES SECTION */}
       {/* 🎯 Clean site-container applied */}

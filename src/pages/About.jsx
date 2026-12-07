@@ -20,6 +20,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { getAboutData } from '../services/aboutService';
+import SEOHead from '../components/SEOHead';
 
 export const About = () => {
   const [aboutData, setAboutData] = useState(null);
@@ -142,6 +143,11 @@ export const About = () => {
 
   return (
     <div className="relative min-h-screen bg-gradient-to-br from-neutral-50 via-primary-50/15 to-neutral-100 dark:from-neutral-950 dark:via-neutral-900/40 dark:to-neutral-950 text-neutral-900 dark:text-neutral-100 transition-colors duration-300 overflow-hidden">
+      <SEOHead
+        title="About Us"
+        description={heroDescription}
+        image={heroImageMain}
+      />
       {/* ===================================================================
           UNIFIED GRID PATTERN ACROSS TOTAL PAGE (Marked Background)
       =================================================================== */}

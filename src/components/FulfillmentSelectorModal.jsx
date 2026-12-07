@@ -5,29 +5,18 @@ import { Truck, ShoppingBag, MapPin, Clock, Check, X, Building, ChevronRight } f
 import { useFulfillment } from '../context/FulfillmentContext';
 import { getAllBranches } from '../services/branchesService';
 
-export const FulfillmentSelectorModal = () => {
-  const location = useLocation();
-  const isAdminOrRiderRoute = location.pathname.startsWith('/admin') || location.pathname.startsWith('/rider');
-
-  const {
-    fulfillmentMode,
-    selectedBranch,
-    isFulfillmentModalOpen,
-    closeFulfillmentModal,
-    selectPickupBranch,
-    selectHomeDelivery,
-  } = useFulfillment();
-
+const FulfillmentModalBody = ({
+  fulfillmentMode,
+  selectedBranch,
+  closeFulfillmentModal,
+  selectPickupBranch,
+  selectHomeDelivery,
+}) => {
   const [activeTab, setActiveTab] = useState(fulfillmentMode || 'delivery');
   const [branches, setBranches] = useState([]);
   const [loadingBranches, setLoadingBranches] = useState(true);
 
   useEffect(() => {
-    setActiveTab(fulfillmentMode);
-  }, [fulfillmentMode, isFulfillmentModalOpen]);
-
-  useEffect(() => {
-    if (!isFulfillmentModalOpen || isAdminOrRiderRoute) return;
     let active = true;
 
     const fetchBranchesData = async () => {
@@ -48,9 +37,7 @@ export const FulfillmentSelectorModal = () => {
     return () => {
       active = false;
     };
-  }, [isFulfillmentModalOpen, isAdminOrRiderRoute]);
-
-  if (!isFulfillmentModalOpen || isAdminOrRiderRoute) return null;
+  }, []);
 
   return (
     <AnimatePresence>
@@ -148,13 +135,13 @@ export const FulfillmentSelectorModal = () => {
                   </div>
                 ) : (
                   <div className="space-y-2.5">
-                    {branches.map((b) => {
+                    {branches.map((b, idx) => {
                       const bId = b.id || b._id;
                       const isSelected = selectedBranch && String(selectedBranch.id || selectedBranch._id) === String(bId);
 
                       return (
                         <div
-                          key={bId || Math.random()}
+                          key={bId || b.name || idx}
                           onClick={() => selectPickupBranch(b)}
                           className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             isSelected
@@ -211,5 +198,32 @@ export const FulfillmentSelectorModal = () => {
         </motion.div>
       </div>
     </AnimatePresence>
+  );
+};
+
+export const FulfillmentSelectorModal = () => {
+  const location = useLocation();
+  const isAdminOrRiderRoute = location.pathname.startsWith('/admin') || location.pathname.startsWith('/rider');
+
+  const {
+    fulfillmentMode,
+    selectedBranch,
+    selfPickupEnabled,
+    isFulfillmentModalOpen,
+    closeFulfillmentModal,
+    selectPickupBranch,
+    selectHomeDelivery,
+  } = useFulfillment();
+
+  if (!selfPickupEnabled || !isFulfillmentModalOpen || isAdminOrRiderRoute) return null;
+
+  return (
+    <FulfillmentModalBody
+      fulfillmentMode={fulfillmentMode}
+      selectedBranch={selectedBranch}
+      closeFulfillmentModal={closeFulfillmentModal}
+      selectPickupBranch={selectPickupBranch}
+      selectHomeDelivery={selectHomeDelivery}
+    />
   );
 };

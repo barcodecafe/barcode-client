@@ -12,11 +12,17 @@ class SoundNotificationManager {
     this.audioCtx = null;
     this.alertInterval = null;
     this.isAlerting = false;
+    this.isVibrating = false;
     this.hasUnlocked = false;
 
     // 🚀 Mobile / Browser Interaction Auto-Unlocker
     if (typeof window !== 'undefined') {
+      const unlockEvents = ['click', 'touchend', 'keydown'];
       const unlock = () => {
+        if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+          return;
+        }
+        this.hasUnlocked = true;
         try {
           const ctx = this.getAudioContext();
           if (ctx) {
@@ -30,23 +36,31 @@ class SoundNotificationManager {
             source.connect(ctx.destination);
             source.start(0);
           }
-        } catch (e) {
+        } catch {
           // ignore
         }
-        this.hasUnlocked = true;
-        ['click', 'touchstart', 'touchend', 'pointerdown', 'keydown'].forEach((evt) => {
+        unlockEvents.forEach((evt) => {
           window.removeEventListener(evt, unlock);
         });
       };
 
-      ['click', 'touchstart', 'touchend', 'pointerdown', 'keydown'].forEach((evt) => {
-        window.addEventListener(evt, unlock, { passive: true, once: true });
+      unlockEvents.forEach((evt) => {
+        window.addEventListener(evt, unlock, { passive: true });
       });
     }
   }
 
+  canInteractWithHardware() {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+    if (navigator.userActivation) {
+      return Boolean(navigator.userActivation.hasBeenActive);
+    }
+    return this.hasUnlocked;
+  }
+
   getAudioContext() {
     if (typeof window === 'undefined') return null;
+    if (!this.canInteractWithHardware()) return null;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return null;
 
@@ -63,23 +77,26 @@ class SoundNotificationManager {
    * 📳 Mobile Vibration Engine (navigator.vibrate)
    */
   vibrate(pattern = [600, 250, 600, 250, 800]) {
-    if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+    if (!this.canInteractWithHardware()) return;
     try {
       if ('vibrate' in navigator && typeof navigator.vibrate === 'function') {
+        this.isVibrating = true;
         navigator.vibrate(pattern);
       }
-    } catch (e) {
-      console.warn('Vibration API not allowed or supported:', e);
+    } catch {
+      // ignore
     }
   }
 
   stopVibration() {
-    if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+    if (!this.isVibrating) return;
+    this.isVibrating = false;
+    if (!this.canInteractWithHardware()) return;
     try {
       if ('vibrate' in navigator && typeof navigator.vibrate === 'function') {
         navigator.vibrate(0);
       }
-    } catch (e) {
+    } catch {
       // ignore
     }
   }

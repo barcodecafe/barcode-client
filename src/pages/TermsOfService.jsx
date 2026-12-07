@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { getPolicy } from "../services/policyService";
 import { getPolicyIcon } from "./admin/AdminPolicies";
 import { FormattedPolicyText } from "../components/FormattedPolicyText";
+import SEOHead from "../components/SEOHead";
 
 const DEFAULT_TERMS = {
   title: "Terms of Service",
@@ -54,6 +55,7 @@ export const TermsOfService = () => {
 
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 text-neutral-800 dark:text-neutral-200 pt-5 pb-12 transition-colors duration-300">
+      <SEOHead title="Terms of Service" description="Terms of Service for Barcode Restaurant Group." />
       {/* 🎯 Exact full-width site-container aligning directly with Navbar */}
       <div className="site-container space-y-4">
         {/* Compact Header */}

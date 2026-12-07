@@ -34,4 +34,80 @@ test.describe('Authentication Matrix & Dual Login Tests', () => {
       timeout: 5000,
     });
   });
+
+  test('TC-AUTH-E2E-004: Should validate phone and surface server OTP error on /forgot-password', async ({ page }) => {
+    await page.goto('/forgot-password');
+
+    const phoneInput = page.locator('input[type="tel"]');
+    const submitBtn = page.getByRole('button', { name: /Send Email OTP/i });
+
+    await expect(phoneInput).toBeVisible();
+    await expect(submitBtn).toBeDisabled();
+
+    await phoneInput.fill('01712345678');
+    await expect(submitBtn).toBeEnabled();
+
+    await page.route('**/api/auth/forgot-password/request-otp', (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: false,
+          message: 'Email OTP service is currently unavailable. Please contact Customer Support.',
+        }),
+      }),
+    );
+
+    await submitBtn.click();
+
+    await expect(page.locator('.swal2-title')).toHaveText('Request Failed');
+    await expect(page.locator('.swal2-html-container')).toContainText(
+      'Email OTP service is currently unavailable',
+    );
+  });
+
+  test('TC-AUTH-E2E-005: Should advance to Step 2 and reset password on /forgot-password', async ({ page }) => {
+    await page.goto('/forgot-password');
+
+    await page.route('**/api/auth/forgot-password/request-otp', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          message:
+            'If an account with this mobile number has a linked email address, a 6-digit OTP code has been sent.',
+          data: {
+            message:
+              'If an account with this mobile number has a linked email address, a 6-digit OTP code has been sent.',
+          },
+        }),
+      }),
+    );
+
+    await page.route('**/api/auth/forgot-password/reset', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          message: 'Password updated successfully.',
+          data: { message: 'Password updated successfully.' },
+        }),
+      }),
+    );
+
+    await page.locator('input[type="tel"]').fill('01712345678');
+    await page.getByRole('button', { name: /Send Email OTP/i }).click();
+
+    await expect(page.locator('.swal2-title')).toHaveText('Check Your Email');
+    await page.getByRole('button', { name: 'OK' }).click();
+
+    await page.getByPlaceholder('123456').fill('654321');
+    await page.getByPlaceholder('At least 8 characters').fill('NewPass123');
+    await page.getByPlaceholder('Re-enter new password').fill('NewPass123');
+    await page.getByRole('button', { name: /Reset Password/i }).click();
+
+    await expect(page.locator('.swal2-title')).toHaveText('Password Reset Successful!');
+  });
 });

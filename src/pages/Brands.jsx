@@ -23,6 +23,7 @@ import { useFavorites } from "../context/FavoritesContext";
 
 // 💡 Global FoodCard Import
 import FoodCard from "../components/FoodCard";
+import SEOHead from "../components/SEOHead";
 import usePreviewCount from "../hooks/usePreviewCount";
 
 // Import Swiper styles
@@ -211,6 +212,10 @@ export const Brands = () => {
   return (
     /* 🎯 Global site-container class applied ensuring perfect alignment with Navbar & Footer */
     <div className="site-container py-8">
+      <SEOHead
+        title="Our Brands"
+        description="Discover all dining brands under Barcode Restaurant Group and explore their signature menus and branches."
+      />
       {/* BRAND HEADER & GRID */}
       <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
         <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-neutral-800 dark:text-white">

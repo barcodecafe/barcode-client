@@ -14,6 +14,7 @@ import { useFavorites } from '../context/FavoritesContext';
 
 // 💡 Global FoodCard Import
 import FoodCard from '../components/FoodCard';
+import SEOHead from '../components/SEOHead';
 import usePreviewCount from '../hooks/usePreviewCount';
 
 // Import Swiper styles
@@ -188,6 +189,10 @@ export const Branches = () => {
   return (
     /* 🎯 Global site-container class applied for Navbar & Footer alignment */
     <div className="site-container py-8">
+      <SEOHead
+        title="Our Branches"
+        description="Find Barcode Restaurant Group branches near you, view opening hours, locations, and order directly from your nearest branch."
+      />
       {/* Regions Horizontal Navigation Filter */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-8 scrollbar-none">
         {regionTabs.map((region) => (

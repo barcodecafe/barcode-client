@@ -44,6 +44,13 @@ import { initPayment, MIN_ONLINE_AMOUNT } from "../services/paymentsService";
 import { getAuthErrorMessage } from "../services/authService";
 import { useSettings } from "../context/SettingsContext";
 import { socket } from "../services/socket";
+import {
+  getAttribution,
+  generateEventId,
+  trackBeginCheckout,
+  trackPurchase,
+  savePendingOnlinePurchase,
+} from "../utils/marketingTracker";
 
 // ---------------------------------------------------------------------------
 // Validation Constants
@@ -56,6 +63,12 @@ const PASSWORD_RULES = [
   { label: "One lowercase letter", test: (p) => /[a-z]/.test(p) },
   { label: "One number", test: (p) => /[0-9]/.test(p) },
 ];
+
+const StepBadge = ({ n }) => (
+  <span className="w-6 h-6 shrink-0 rounded-lg bg-primary-500/10 text-primary-500 flex items-center justify-center text-xs font-black">
+    {n}
+  </span>
+);
 
 export const Checkout = () => {
   const { cart, updateCartQuantity, clearCart, getCartItemLineTotal } =
@@ -179,17 +192,17 @@ export const Checkout = () => {
   const {
     fulfillmentMode,
     selectedBranch,
+    selfPickupEnabled,
     selectHomeDelivery,
     selectPickupBranch,
-    openFulfillmentModal,
   } = useFulfillment();
-  const [orderType, setOrderType] = useState(fulfillmentMode || "delivery");
+  const [orderType, setOrderType] = useState(selfPickupEnabled && fulfillmentMode === "pickup" ? "pickup" : "delivery");
   const [branches, setBranches] = useState([]);
   const [pickupBranchId, setPickupBranchId] = useState(null);
   const [expectedPickupTime, setExpectedPickupTime] = useState("ASAP (20-30 mins)");
 
   useEffect(() => {
-    if (fulfillmentMode === "pickup") {
+    if (selfPickupEnabled && fulfillmentMode === "pickup") {
       setOrderType("pickup");
       if (selectedBranch) {
         setPickupBranchId(selectedBranch.id || selectedBranch._id || null);
@@ -197,15 +210,17 @@ export const Checkout = () => {
     } else {
       setOrderType("delivery");
     }
-  }, [fulfillmentMode, selectedBranch]);
+  }, [fulfillmentMode, selectedBranch, selfPickupEnabled]);
 
   useEffect(() => {
     getAllBranches()
       .then((res) => {
         const list = Array.isArray(res) ? res : Array.isArray(res?.branches) ? res.branches : [];
         setBranches(list);
-        if (list.length > 0 && !pickupBranchId) {
-          setPickupBranchId(selectedBranch ? (selectedBranch.id || selectedBranch._id) : (list[0].id || list[0]._id));
+        if (list.length > 0) {
+          setPickupBranchId((prev) =>
+            prev || (selectedBranch ? (selectedBranch.id || selectedBranch._id) : (list[0].id || list[0]._id))
+          );
         }
       })
       .catch(() => setBranches([]));
@@ -299,6 +314,14 @@ export const Checkout = () => {
   const deliveryCharge = (isFreeDelivery || isPickup || !area) ? 0 : standardDeliveryCharge;
   const orderTotal = Math.max(0, afterCoupon - pointsDiscount + deliveryCharge);
   const canPayOnline = orderTotal >= MIN_ONLINE_AMOUNT;
+
+  const beginCheckoutTrackedRef = useRef(false);
+  useEffect(() => {
+    if (!beginCheckoutTrackedRef.current && cart.length > 0) {
+      beginCheckoutTrackedRef.current = true;
+      trackBeginCheckout(cart, cartTotal, appliedCoupon?.code || "");
+    }
+  }, [cart, cartTotal, appliedCoupon?.code]);
 
   // 💡 Coupon Auto-Apply Handler Function
   const applyPromoCode = useCallback(
@@ -577,6 +600,7 @@ export const Checkout = () => {
 
       const finalPickupName = targetBranch ? targetBranch.name : "";
 
+      const marketingEventId = generateEventId("ord");
       const orderData = {
         items: cart.map((item) => ({
           id: item.id,
@@ -606,6 +630,8 @@ export const Checkout = () => {
         expectedPickupTime: isPickup ? expectedPickupTime : "",
         pickupBranchId: isPickup ? finalPickupId : null,
         pickupBranchName: isPickup ? finalPickupName : "",
+        attribution: getAttribution(),
+        marketingEventId,
       };
 
       const orderObj = await createOrder(orderData);
@@ -640,6 +666,14 @@ export const Checkout = () => {
       }
 
       if (paymentMethod === "sslcommerz") {
+        savePendingOnlinePurchase(orderId, {
+          orderId,
+          total: orderObj?.total ?? orderTotal,
+          shipping: deliveryCharge,
+          couponCode: appliedCoupon?.code || "",
+          items: cart,
+          eventId: orderObj?.marketingEventId || marketingEventId,
+        });
         try {
           const { gatewayUrl } = await initPayment(orderId);
           if (gatewayUrl) {
@@ -661,6 +695,15 @@ export const Checkout = () => {
           return;
         }
       }
+
+      trackPurchase({
+        orderId,
+        total: orderObj?.total ?? orderTotal,
+        shipping: deliveryCharge,
+        couponCode: appliedCoupon?.code || "",
+        items: cart,
+        eventId: orderObj?.marketingEventId || marketingEventId,
+      });
 
       await Swal.fire({
         icon: "success",
@@ -714,11 +757,6 @@ export const Checkout = () => {
 
   const fieldCls =
     "w-full pl-9 pr-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-white placeholder-neutral-400 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500";
-  const StepBadge = ({ n }) => (
-    <span className="w-6 h-6 shrink-0 rounded-lg bg-primary-500/10 text-primary-500 flex items-center justify-center text-xs font-black">
-      {n}
-    </span>
-  );
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
@@ -1478,7 +1516,8 @@ export const Checkout = () => {
                 <StepBadge n={2} /> {orderType === "pickup" ? "Pickup & Contact Details" : "Delivery Details"}
               </h2>
 
-              {/* Interactive Fulfillment Mode Switcher Tabs */}
+              {/* Interactive Fulfillment Mode Switcher Tabs (only shown when Self-Pickup is enabled) */}
+              {selfPickupEnabled && (
               <div className="mb-4 p-1.5 rounded-2xl bg-neutral-100/90 dark:bg-neutral-950 border border-neutral-200/80 dark:border-neutral-800 flex gap-1.5">
                 <button
                   type="button"
@@ -1518,6 +1557,7 @@ export const Checkout = () => {
                   <span>🛍️ Self-Pickup (FREE)</span>
                 </button>
               </div>
+              )}
 
               <div className="space-y-3.5">
                 <div>

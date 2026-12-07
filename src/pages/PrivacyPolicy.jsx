@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { getPolicy } from "../services/policyService";
 import { getPolicyIcon } from "./admin/AdminPolicies";
 import { FormattedPolicyText } from "../components/FormattedPolicyText";
+import SEOHead from "../components/SEOHead";
 
 const DEFAULT_PRIVACY = {
   title: "Privacy Policy",
@@ -54,6 +55,7 @@ export const PrivacyPolicy = () => {
 
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 text-neutral-800 dark:text-neutral-200 pt-5 pb-12 transition-colors duration-300">
+      <SEOHead title="Privacy Policy" description="Privacy Policy for Barcode Restaurant Group." />
       {/* 🎯 Global site-container ব্যবহার করা হয়েছে যা index.css থেকে অটোমেটিক ২xl, ৩xl, ৪xl স্ক্রিনে স্কেল হবে */}
       <div className="site-container space-y-4">
         {/* Compact Header */}
