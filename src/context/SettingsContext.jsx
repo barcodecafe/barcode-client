@@ -12,7 +12,8 @@ const getInitialSettings = () => {
     const cached = localStorage.getItem(CACHED_SETTINGS_KEY);
     if (cached) {
       const parsed = JSON.parse(cached);
-      return { ...DEFAULT_SETTINGS, ...parsed };
+      // Never trust stale cached selfPickupEnabled on initial paint; wait for live /api/settings
+      return { ...DEFAULT_SETTINGS, ...parsed, selfPickupEnabled: false };
     }
   } catch (err) {
     console.warn('Failed to parse cached settings:', err);
