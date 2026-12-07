@@ -108,6 +108,7 @@ export const AdminSettings = () => {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [savingSelfPickup, setSavingSelfPickup] = useState(false);
 
   useEffect(() => {
     if (!isSettingsLoaded) return;
@@ -234,6 +235,27 @@ export const AdminSettings = () => {
       await updateSettings({ paymentBannerFit: fit });
     } catch (err) {
       console.error("Failed to auto-save payment banner fit mode:", err);
+    }
+  };
+
+  const handleSelfPickupToggle = async (nextEnabled) => {
+    if (!isSuperAdmin || savingSelfPickup) return;
+    const prevValue = selfPickupEnabled;
+    setSelfPickupEnabled(nextEnabled);
+    setError("");
+    setSuccess(false);
+    setSavingSelfPickup(true);
+    try {
+      await updateSettings({ selfPickupEnabled: Boolean(nextEnabled) });
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err) {
+      setSelfPickupEnabled(prevValue);
+      setError(
+        err?.message || "Failed to update Self-Pickup mode. Please try again."
+      );
+    } finally {
+      setSavingSelfPickup(false);
     }
   };
 
@@ -572,22 +594,20 @@ export const AdminSettings = () => {
 
             <label
               className={`relative inline-flex items-center select-none self-start sm:self-auto shrink-0 ${
-                isSuperAdmin ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+                isSuperAdmin && !savingSelfPickup ? "cursor-pointer" : "cursor-not-allowed opacity-60"
               }`}
-              title={isSuperAdmin ? "Toggle Self-Pickup mode" : "Only Super Admin can change this setting"}
+              title={isSuperAdmin ? "Toggle Self-Pickup mode (saves immediately)" : "Only Super Admin can change this setting"}
             >
               <input
                 type="checkbox"
                 checked={selfPickupEnabled}
-                disabled={!isSuperAdmin}
-                onChange={(e) => {
-                  if (isSuperAdmin) setSelfPickupEnabled(e.target.checked);
-                }}
+                disabled={!isSuperAdmin || savingSelfPickup}
+                onChange={(e) => handleSelfPickupToggle(e.target.checked)}
                 className="sr-only peer"
               />
               <div className="w-11 h-6 bg-neutral-200 peer-focus:outline-hidden rounded-full peer dark:bg-neutral-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-neutral-600 peer-checked:bg-primary-500"></div>
               <span className="ml-2.5 text-xs font-bold text-neutral-700 dark:text-neutral-300">
-                {selfPickupEnabled ? "Enabled" : "Disabled"}
+                {savingSelfPickup ? "Saving..." : selfPickupEnabled ? "Enabled" : "Disabled"}
               </span>
             </label>
           </div>
