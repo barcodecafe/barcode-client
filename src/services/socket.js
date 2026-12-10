@@ -21,9 +21,17 @@ const getSocketUrl = () => {
   return 'http://localhost:5000';
 };
 
+const rawApiBase = import.meta.env?.VITE_API_BASE_URL || '/api';
+const usesPathProxiedApi =
+  rawApiBase === '/api' ||
+  /^https?:\/\/(?:www\.)?barcoderestaurantgroup\.com\/api\/?$/i.test(rawApiBase);
+const SOCKET_PATH =
+  import.meta.env?.VITE_SOCKET_PATH || (usesPathProxiedApi ? '/api/socket.io' : '/socket.io');
+
 const SOCKET_URL = getSocketUrl();
 
 export const socket = io(SOCKET_URL, {
+  path: SOCKET_PATH,
   autoConnect: true,
   transports: ["websocket", "polling"],
   reconnection: true,
