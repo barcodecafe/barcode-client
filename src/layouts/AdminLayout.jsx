@@ -474,7 +474,7 @@ export const AdminLayout = () => {
             <div className="flex items-center gap-2 min-w-0">
               <BellRing className="w-4 h-4 text-neutral-950 animate-bounce shrink-0" />
               <span className="truncate">
-                📱 স্ক্রিন লক বা ফেসবুক/ইউটিউব চলাকালীন রিং ও ভাইব্রেশন পেতে নোটিফিকেশন Allow করুন
+                📱Allow notifications to get ring and vibration while the screen is locked or while Facebook/YouTube is running
               </span>
             </div>
             <button

@@ -21,7 +21,12 @@ import {
   ChevronsRight,
   Phone,
   Share2,
+  ShieldAlert,
+  RotateCcw,
+  AlertTriangle,
+  DollarSign,
 } from "lucide-react";
+import Swal from "sweetalert2";
 import { useAuth } from "../../context/AuthContext";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { ExportSalesModal } from "../../components/ExportSalesModal";
@@ -29,6 +34,8 @@ import {
   getAllOrders,
   getOrderMessages,
   updateOrderStatus,
+  reopenRejectedOrder,
+  markOrderRefunded,
   addChatMessage,
   assignRiderToOrder,
 } from "../../services/ordersService";
@@ -440,10 +447,24 @@ const getPaymentBadge = (ord) => {
         textColor: "text-purple-600 dark:text-purple-400 font-semibold",
       };
     }
+    if (isPaid) {
+      return {
+        label: "REFUND REQUIRED",
+        tone: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 font-extrabold animate-pulse",
+        textColor: "text-rose-600 dark:text-rose-400 font-bold animate-pulse",
+      };
+    }
+    if (ps === "failed" || ps === "cancelled") {
+      return {
+        label: "PAYMENT FAILED",
+        tone: "bg-red-500/10 text-red-500 border-red-500/20 font-bold",
+        textColor: "text-rose-500 dark:text-rose-400 font-semibold",
+      };
+    }
     return {
-      label: "REFUND REQUIRED",
-      tone: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 font-extrabold animate-pulse",
-      textColor: "text-rose-600 dark:text-rose-400 font-bold animate-pulse",
+      label: "UNPAID (CANCELLED)",
+      tone: "bg-neutral-500/10 text-neutral-400 border-neutral-500/20 font-bold",
+      textColor: "text-neutral-400 dark:text-neutral-500 font-medium",
     };
   }
 
@@ -501,7 +522,7 @@ const getStatusColor = (status) => {
 };
 
 export const AdminOrders = () => {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, isSuperAdmin } = useAuth();
   const [orders, setOrders] = useState([]);
   const [riders, setRiders] = useState([]);
   const [branches, setBranches] = useState([]);
@@ -514,6 +535,19 @@ export const AdminOrders = () => {
   const [selectedOrderDetails, setSelectedOrderDetails] = useState(null);
   const [adjustments, setAdjustments] = useState({});
   const [isExportSalesModalOpen, setIsExportSalesModalOpen] = useState(false);
+
+  // 🛡️ Rejection confirmation + reason modal state
+  const [rejectPromptOrder, setRejectPromptOrder] = useState(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
+
+  // 👑 Super Admin resolution modal state (Reopen Rejected / Mark Refunded)
+  const [overrideModal, setOverrideModal] = useState(null); // { mode: 'reopen' | 'refund', order }
+  const [overrideTargetStatus, setOverrideTargetStatus] = useState("Delivered");
+  const [overrideReason, setOverrideReason] = useState("");
+  const [refundRefInput, setRefundRefInput] = useState("");
+  const [refundNoteInput, setRefundNoteInput] = useState("");
+  const [overrideSubmitting, setOverrideSubmitting] = useState(false);
 
   const isManager = ['manager', 'restaurant_manager'].includes(currentUser?.role);
   const managerAssignedBranches = Array.isArray(currentUser?.assignedBranches)
@@ -1440,30 +1474,7 @@ export const AdminOrders = () => {
     }
   };
 
-  const handleStatusChange = async (orderId, newStatus) => {
-    const targetOrder = orders.find((o) => (o.id || o._id) === orderId);
-    const isOnlineUnpaid =
-      targetOrder &&
-      (targetOrder.paymentMethod || "cod") !== "cod" &&
-      targetOrder.paymentStatus !== "Paid";
-
-    if (
-      isOnlineUnpaid &&
-      (newStatus === "Accepted" ||
-        newStatus === "Preparing" ||
-        newStatus === "Ready to Pick" ||
-        newStatus === "Out for Delivery" ||
-        newStatus === "Delivered")
-    ) {
-      Swal.fire({
-        icon: "error",
-        title: "Cannot Accept Unpaid Order",
-        text: `Online payment is "${targetOrder.paymentStatus || "Pending"}". You cannot accept or dispatch an unpaid order!`,
-        confirmButtonColor: "#ef4444",
-      });
-      return;
-    }
-
+  const executeStatusChange = async (orderId, newStatus, rejectionReason = "") => {
     try {
       setOrders((prevOrders) =>
         prevOrders.map((ord) => {
@@ -1473,13 +1484,16 @@ export const AdminOrders = () => {
               ...ord,
               status: newStatus,
               deliveryStatus: newStatus,
+              ...(newStatus === "Rejected" && rejectionReason
+                ? { rejectionReason }
+                : {}),
             };
           }
           return ord;
         }),
       );
 
-      await updateOrderStatus(orderId, newStatus);
+      await updateOrderStatus(orderId, newStatus, null, rejectionReason);
 
       socket.emit("order_status_updated", {
         orderId,
@@ -1541,6 +1555,139 @@ export const AdminOrders = () => {
     } catch (err) {
       toast.error("Failed to update status: " + err.message);
       fetchOrdersAndFleet();
+    }
+  };
+
+  const handleStatusChange = async (orderId, newStatus) => {
+    const targetOrder = orders.find((o) => (o.id || o._id) === orderId);
+    const isOnlineUnpaid =
+      targetOrder &&
+      (targetOrder.paymentMethod || "cod") !== "cod" &&
+      targetOrder.paymentStatus !== "Paid";
+
+    if (
+      isOnlineUnpaid &&
+      (newStatus === "Accepted" ||
+        newStatus === "Preparing" ||
+        newStatus === "Ready to Pick" ||
+        newStatus === "Out for Delivery" ||
+        newStatus === "Delivered")
+    ) {
+      Swal.fire({
+        icon: "error",
+        title: "Cannot Accept Unpaid Order",
+        text: `Online payment is "${targetOrder.paymentStatus || "Pending"}". You cannot accept or dispatch an unpaid order!`,
+        confirmButtonColor: "#ef4444",
+      });
+      return;
+    }
+
+    // 🛡️ Safeguard: Always confirm & capture rejection reason before rejecting an order
+    if (newStatus === "Rejected" && targetOrder) {
+      const ps = String(targetOrder.paymentStatus || "").toLowerCase();
+      setRejectReason(
+        ps === "failed" || ps === "cancelled"
+          ? "Online payment failed / abandoned"
+          : "",
+      );
+      setRejectPromptOrder(targetOrder);
+      return;
+    }
+
+    await executeStatusChange(orderId, newStatus);
+  };
+
+  const handleConfirmRejectSubmit = async (e) => {
+    e.preventDefault();
+    if (!rejectPromptOrder) return;
+    const ordId = rejectPromptOrder.id || rejectPromptOrder._id;
+    const trimmedReason = rejectReason.trim();
+    if (trimmedReason.length < 3) {
+      toast.error("Please select or enter a rejection reason (min 3 characters).");
+      return;
+    }
+    setRejectSubmitting(true);
+    try {
+      await executeStatusChange(ordId, "Rejected", trimmedReason);
+      setRejectPromptOrder(null);
+      setRejectReason("");
+    } finally {
+      setRejectSubmitting(false);
+    }
+  };
+
+  const openOverrideModal = (mode, ord) => {
+    setOverrideTargetStatus("Delivered");
+    setOverrideReason("");
+    setRefundRefInput("");
+    setRefundNoteInput("");
+    setOverrideModal({ mode, order: ord });
+  };
+
+  const handleOverrideSubmit = async (e) => {
+    e.preventDefault();
+    if (!overrideModal?.order) return;
+    const ordId = overrideModal.order.id || overrideModal.order._id;
+
+    setOverrideSubmitting(true);
+    try {
+      let updatedOrder;
+      if (overrideModal.mode === "reopen") {
+        const cleanReason = overrideReason.trim();
+        if (cleanReason.length < 5) {
+          toast.error("Please enter a clear reason (at least 5 characters).");
+          setOverrideSubmitting(false);
+          return;
+        }
+        updatedOrder = await reopenRejectedOrder(ordId, {
+          targetStatus: overrideTargetStatus,
+          reason: cleanReason,
+        });
+        toast.success(
+          `Order #${ordId.slice(-6).toUpperCase()} reopened as ${overrideTargetStatus}!`,
+        );
+      } else {
+        const cleanRef = refundRefInput.trim();
+        if (cleanRef.length < 2) {
+          toast.error("Please provide the Refund Reference / TrxID.");
+          setOverrideSubmitting(false);
+          return;
+        }
+        updatedOrder = await markOrderRefunded(ordId, {
+          refundReference: cleanRef,
+          refundNote: refundNoteInput.trim(),
+        });
+        toast.success(
+          `Order #${ordId.slice(-6).toUpperCase()} marked as Refunded!`,
+        );
+      }
+
+      if (updatedOrder) {
+        const merged = { ...overrideModal.order, ...updatedOrder };
+        setOrders((prev) =>
+          prev.map((o) => ((o.id || o._id) === ordId ? merged : o)),
+        );
+        if ((selectedOrderDetails?.id || selectedOrderDetails?._id) === ordId) {
+          setSelectedOrderDetails(merged);
+        }
+      }
+
+      socket.emit("order_status_updated", {
+        orderId: ordId,
+        id: ordId,
+        status: updatedOrder?.status || overrideModal.order.status,
+      });
+      window.dispatchEvent(
+        new CustomEvent("order_updated", {
+          detail: { orderId: ordId, id: ordId },
+        }),
+      );
+      setOverrideModal(null);
+      fetchOrdersAndFleet();
+    } catch (err) {
+      toast.error(err?.message || "Action failed");
+    } finally {
+      setOverrideSubmitting(false);
     }
   };
 
@@ -2432,9 +2579,21 @@ export const AdminOrders = () => {
                               ⏳ Awaiting Payment
                             </span>
                           ) : isRejected ? (
-                            <span className="col-action-btn px-1.5 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-500 font-bold text-[9px] sm:text-[10px] uppercase tracking-wide">
-                              {currentStatus === "CANCELLED" ? "Cancelled" : "Rejected"}
-                            </span>
+                            <div className="flex items-center gap-1">
+                              <span className="col-action-btn px-1.5 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-500 font-bold text-[9px] sm:text-[10px] uppercase tracking-wide">
+                                {currentStatus === "CANCELLED" ? "Cancelled" : "Rejected"}
+                              </span>
+                              {isSuperAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedOrderDetails(ord)}
+                                  className="col-action-btn px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500 hover:text-white text-amber-600 dark:text-amber-400 border border-amber-500/30 font-bold text-[9px] sm:text-[10px] uppercase tracking-wide transition-all cursor-pointer inline-flex items-center gap-0.5"
+                                  title="Super Admin: Reopen order or mark refunded"
+                                >
+                                  <RotateCcw className="w-2.5 h-2.5" /> Resolve
+                                </button>
+                              )}
+                            </div>
                           ) : (
                             <span className="col-action-btn px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-[9px] sm:text-[10px] uppercase tracking-wide">
                               Accepted
@@ -2979,6 +3138,69 @@ export const AdminOrders = () => {
                 </div>
               </div>
 
+              {/* 👑 Super Admin Resolution Panel for Rejected Orders */}
+              {isRejectedOrder && isSuperAdmin && (() => {
+                const pm = String(selectedOrderDetails.paymentMethod || "cod").toLowerCase();
+                const ps = String(selectedOrderDetails.paymentStatus || "").toLowerCase();
+                const canReopen = ps !== "refunded" && (pm === "cod" || ps === "paid");
+                const canMarkRefund = pm !== "cod" && ps === "paid";
+
+                return (
+                  <div className="print:hidden rounded-2xl border border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/20 p-3.5 sm:p-4 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <h3 className="text-xs sm:text-sm font-extrabold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                          <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          Super Admin Resolution Controls
+                        </h3>
+                        <p className="text-[11px] text-amber-700/90 dark:text-amber-400/90">
+                          {ps === "refunded"
+                            ? `Refund completed (Ref: ${selectedOrderDetails.refundReference || "N/A"})`
+                            : canMarkRefund
+                            ? "Online payment was captured. Either reopen this order if food was delivered, or mark it Refunded once returned."
+                            : canReopen
+                            ? "If food was delivered to this customer manually, reopen this order to sync sales analytics and clear void status."
+                            : "This online order was not paid, so no refund is required."}
+                        </p>
+                        {selectedOrderDetails.rejectionReason && (
+                          <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-400">
+                            Rejection Reason: {selectedOrderDetails.rejectionReason}
+                          </p>
+                        )}
+                        {selectedOrderDetails.refundNote && ps === "refunded" && (
+                          <p className="text-[11px] font-medium text-purple-700 dark:text-purple-300">
+                            Refund Note: {selectedOrderDetails.refundNote}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {canReopen && (
+                          <button
+                            type="button"
+                            onClick={() => openOverrideModal("reopen", selectedOrderDetails)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs active:scale-95 transition-all cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Reopen / Override Order
+                          </button>
+                        )}
+                        {canMarkRefund && (
+                          <button
+                            type="button"
+                            onClick={() => openOverrideModal("refund", selectedOrderDetails)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold shadow-xs active:scale-95 transition-all cursor-pointer"
+                          >
+                            <DollarSign className="w-3.5 h-3.5" />
+                            Mark as Refunded
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* 📄 Official A4 Paper Sheet Wrapper */}
               <div
                 ref={invoiceWrapperRef}
@@ -3387,6 +3609,11 @@ export const AdminOrders = () => {
                   {isRejectedOrder && (
                     <div className="p-3 mt-2 bg-rose-500/10 border border-rose-500/20 rounded-xl text-center text-[11px] font-bold text-rose-600 dark:text-rose-400">
                       ⚠️ NOTICE: This order was rejected and cancelled by restaurant administration. This invoice is officially VOID / CANCELLED and invalid for food collection, delivery, or payment.
+                      {selectedOrderDetails.rejectionReason && (
+                        <span className="block text-[10.5px] text-rose-700 dark:text-rose-300 mt-0.5 font-semibold">
+                          Reason: {selectedOrderDetails.rejectionReason}
+                        </span>
+                      )}
                       {selectedOrderDetails.pointsRedeemed > 0 && (
                         <span className="block text-[10px] text-emerald-600 mt-0.5 font-bold">
                           🪙 {selectedOrderDetails.pointsRedeemed} Loyalty Points have been restored to customer account.
@@ -3437,6 +3664,264 @@ export const AdminOrders = () => {
                     </button>
                   </div>
                 )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* 🛡️ Reject Order Confirmation & Mandatory Reason Modal */}
+      <AnimatePresence>
+        {rejectPromptOrder && (() => {
+          const isPaidOnline =
+            String(rejectPromptOrder.paymentMethod || "cod").toLowerCase() !== "cod" &&
+            String(rejectPromptOrder.paymentStatus || "").toLowerCase() === "paid";
+          const quickReasons = [
+            "Item out of stock",
+            "Kitchen busy / Branch closed",
+            "Customer requested cancellation",
+            "Customer unreachable by phone",
+            "Delivery area out of coverage",
+          ];
+          return (
+            <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="p-2 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                        Confirm Order Rejection
+                      </h3>
+                      <p className="text-[11px] text-neutral-500">
+                        Order #{String(rejectPromptOrder.id || rejectPromptOrder._id).slice(-6).toUpperCase()} • {rejectPromptOrder.user?.name || "Customer"}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRejectPromptOrder(null)}
+                    className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {isPaidOnline && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold leading-relaxed">
+                    ⚠️ WARNING: Customer has already PAID online (৳{Number(rejectPromptOrder.total || 0).toFixed(2)}). Rejecting this order will trigger a refund obligation!
+                  </div>
+                )}
+
+                <form onSubmit={handleConfirmRejectSubmit} className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wide text-neutral-500 mb-1.5">
+                      Quick Select Reason
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {quickReasons.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setRejectReason(preset)}
+                          className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                            rejectReason === preset
+                              ? "bg-rose-500 text-white border-rose-500"
+                              : "bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700 hover:border-rose-400"
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wide text-neutral-500 mb-1">
+                      Rejection Reason (Sent to Customer & Logged) *
+                    </label>
+                    <textarea
+                      rows={3}
+                      required
+                      value={rejectReason}
+                      onChange={(e) => setRejectReason(e.target.value)}
+                      placeholder="Explain why this order is being rejected..."
+                      className="w-full px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-955 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setRejectPromptOrder(null)}
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={rejectSubmitting}
+                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer"
+                    >
+                      {rejectSubmitting ? "Rejecting..." : "Confirm Reject"}
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            </div>
+          );
+        })()}
+      </AnimatePresence>
+
+      {/* 👑 Super Admin Override / Mark Refunded Modal */}
+      <AnimatePresence>
+        {overrideModal && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`p-2 rounded-xl ${
+                      overrideModal.mode === "reopen"
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        : "bg-purple-500/10 text-purple-600 dark:text-purple-400"
+                    }`}
+                  >
+                    {overrideModal.mode === "reopen" ? (
+                      <RotateCcw className="w-5 h-5" />
+                    ) : (
+                      <DollarSign className="w-5 h-5" />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">
+                      {overrideModal.mode === "reopen"
+                        ? "Super Admin: Reopen Rejected Order"
+                        : "Super Admin: Mark Order Refunded"}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500">
+                      Order #{String(overrideModal.order.id || overrideModal.order._id).slice(-6).toUpperCase()} • ৳{Number(overrideModal.order.total || 0).toFixed(2)}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOverrideModal(null)}
+                  className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleOverrideSubmit} className="space-y-3">
+                {overrideModal.mode === "reopen" ? (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wide text-neutral-500 mb-1.5">
+                        Restore Status To *
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          { value: "Delivered", label: "Delivered (Food Provided)" },
+                          { value: "Accepted", label: "Accepted (Re-process)" },
+                        ].map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setOverrideTargetStatus(opt.value)}
+                            className={`px-3 py-2 rounded-xl text-xs font-bold border text-left transition-all cursor-pointer ${
+                              overrideTargetStatus === opt.value
+                                ? "bg-emerald-600 text-white border-emerald-600"
+                                : "bg-neutral-50 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 border-neutral-200 dark:border-neutral-700"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wide text-neutral-500 mb-1">
+                        Audit Reason (Min 5 characters) *
+                      </label>
+                      <textarea
+                        rows={3}
+                        required
+                        value={overrideReason}
+                        onChange={(e) => setOverrideReason(e.target.value)}
+                        placeholder="e.g., Branch coordinated and delivered food to customer manually"
+                        className="w-full px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-955 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wide text-neutral-500 mb-1">
+                        Refund Reference / TrxID *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={refundRefInput}
+                        onChange={(e) => setRefundRefInput(e.target.value)}
+                        placeholder="e.g., SSLC-REF-89231 or bKash TrxID"
+                        className="w-full px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-955 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wide text-neutral-500 mb-1">
+                        Refund Note (Optional)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={refundNoteInput}
+                        onChange={(e) => setRefundNoteInput(e.target.value)}
+                        placeholder="e.g., Refunded via SSLCommerz Merchant Panel"
+                        className="w-full px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-955 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setOverrideModal(null)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={overrideSubmitting}
+                    className={`px-4 py-2 rounded-xl text-white text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer ${
+                      overrideModal.mode === "reopen"
+                        ? "bg-emerald-600 hover:bg-emerald-700"
+                        : "bg-purple-600 hover:bg-purple-700"
+                    }`}
+                  >
+                    {overrideSubmitting
+                      ? "Saving..."
+                      : overrideModal.mode === "reopen"
+                      ? "Confirm Override"
+                      : "Confirm Refunded"}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}

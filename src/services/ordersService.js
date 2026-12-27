@@ -110,13 +110,28 @@ export async function createOrder(orderData) {
   return response?.data?.data || response?.data || response;
 }
 
-/** 🎯 FIX: PATCH /api/orders/:id/status (admin/rider) — riderAcceptStatus সাপোর্ট যোগ করা হলো */
-export async function updateOrderStatus(id, newStatus, riderAcceptStatus = null) {
+/** 🎯 FIX: PATCH /api/orders/:id/status (admin/rider) — riderAcceptStatus ও rejectionReason সাপোর্ট যোগ করা হলো */
+export async function updateOrderStatus(id, newStatus, riderAcceptStatus = null, rejectionReason = '') {
   const payload = { status: newStatus };
   if (riderAcceptStatus) {
     payload.riderAcceptStatus = riderAcceptStatus;
   }
+  if (typeof rejectionReason === 'string' && rejectionReason.trim()) {
+    payload.rejectionReason = rejectionReason.trim();
+  }
   const res = await apiClient.patch(`/orders/${id}/status`, payload);
+  return res?.data || res;
+}
+
+/** 👑 POST /api/orders/:id/reopen (Super Admin only) */
+export async function reopenRejectedOrder(id, { targetStatus = 'Delivered', reason }) {
+  const res = await apiClient.post(`/orders/${id}/reopen`, { targetStatus, reason });
+  return res?.data || res;
+}
+
+/** 👑 POST /api/orders/:id/mark-refunded (Super Admin only) */
+export async function markOrderRefunded(id, { refundReference, refundNote = '' }) {
+  const res = await apiClient.post(`/orders/${id}/mark-refunded`, { refundReference, refundNote });
   return res?.data || res;
 }
 

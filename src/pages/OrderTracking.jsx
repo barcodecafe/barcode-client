@@ -471,7 +471,7 @@ export const OrderTracking = () => {
       )}
 
       {/* Payment Failed / Cancelled Banner */}
-      {order.status !== "Rejected" && isPaymentFailedOrCancelled && (
+      {order.status !== "Rejected" && order.status !== "Cancelled" && isPaymentFailedOrCancelled && (
         <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-5 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -520,7 +520,7 @@ export const OrderTracking = () => {
             </h3>
             <p className="text-xs mt-1 font-light opacity-95">
               {order.status === "Cancelled"
-                ? "This order was cancelled because online payment was not completed. You can retry payment above or place a new order."
+                ? "This order was cancelled because online payment was not completed. Any redeemed points or coupons have been restored — please place a new order."
                 : "We regret to inform you that your order has been rejected. Any online transactions will be refunded automatically."}
             </p>
           </div>
