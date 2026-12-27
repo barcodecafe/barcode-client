@@ -73,7 +73,7 @@ export const Navbar = () => {
         { name: 'Our Brands', path: '/brands', end: false },
         { name: 'Our Branches', path: '/branches', end: false },
         { name: 'Menu', path: '/menu', end: false },
-        { name: 'About', path: '/about', end: false },
+        { name: 'About Us', path: '/about', end: false },
       ];
 
   const ordersPath = brand
